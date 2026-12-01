@@ -1,0 +1,16 @@
+site,region,total_days,ALLSKY_SFC_SW_DWN_missing,ALLSKY_SFC_SW_DWN_max_gap,CLRSKY_SFC_SW_DWN_missing,CLRSKY_SFC_SW_DWN_max_gap,ALLSKY_KT_missing,ALLSKY_KT_max_gap,T2M_missing,T2M_max_gap,RH2M_missing,RH2M_max_gap,WS2M_missing,WS2M_max_gap,remaining_nans_after_clean
+Alger,North,3653,0,0,0,0,0,0,0,0,0,0,0,0,0
+Oran,North,3653,0,0,0,0,0,0,0,0,0,0,0,0,0
+Annaba,North,3653,0,0,0,0,0,0,0,0,0,0,0,0,0
+Béjaïa,North,3653,0,0,0,0,0,0,0,0,0,0,0,0,0
+Tlemcen,North,3653,0,0,0,0,0,0,0,0,0,0,0,0,0
+Sétif,High Plateaux,3653,0,0,0,0,0,0,0,0,0,0,0,0,0
+Constantine,High Plateaux,3653,0,0,0,0,0,0,0,0,0,0,0,0,0
+Batna,High Plateaux,3653,0,0,0,0,0,0,0,0,0,0,0,0,0
+Djelfa,High Plateaux,3653,0,0,0,0,0,0,0,0,0,0,0,0,0
+Tiaret,High Plateaux,3653,0,0,0,0,0,0,0,0,0,0,0,0,0
+Biskra,Sahara,3653,0,0,0,0,0,0,0,0,0,0,0,0,0
+Ghardaïa,Sahara,3653,0,0,0,0,0,0,0,0,0,0,0,0,0
+Béchar,Sahara,3653,0,0,0,0,0,0,0,0,0,0,0,0,0
+Adrar,Sahara,3653,0,0,0,0,0,0,0,0,0,0,0,0,0
+Tamanrasset,Sahara,3653,0,0,0,0,0,0,0,0,0,0,0,0,0
