@@ -1,0 +1,16 @@
+,ALLSKY_SFC_SW_DWN,CLRSKY_SFC_SW_DWN,ALLSKY_KT,T2M,RH2M,WS2M,PRECTOTCORR,TOTAL,région,plus_long_trou_GHI
+Alger,2,2,8,5,4,4,5,30,Nord,1
+Oran,4,5,6,2,7,4,6,34,Nord,1
+Annaba,6,2,4,2,4,2,7,27,Nord,1
+Béjaïa,5,1,3,2,4,2,2,19,Nord,1
+Tlemcen,3,3,5,3,5,3,3,25,Nord,1
+Constantine,3,5,7,2,3,3,3,26,Hauts Plateaux,1
+Batna,1,2,1,2,6,6,2,20,Hauts Plateaux,1
+Djelfa,2,4,4,2,5,4,4,25,Hauts Plateaux,1
+Tiaret,3,3,2,2,4,2,2,18,Hauts Plateaux,1
+Biskra,3,6,4,9,4,5,5,36,Sahara,1
+Ghardaïa,4,4,4,3,6,1,3,25,Sahara,1
+Béchar,7,2,4,1,4,4,9,31,Sahara,1
+Adrar,1,3,3,1,4,5,1,18,Sahara,1
+Tamanrasset,5,4,3,5,3,1,3,24,Sahara,1
+M'Sila,6,3,3,7,1,4,2,26,Hauts Plateaux,1

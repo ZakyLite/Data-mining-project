@@ -1,169 +1,183 @@
-# Milestone 1 — Data Inventory, Cleaning & Exploration Report
-**Project 1:** Solar Irradiance Forecasting and Solar-Zone Mapping of Algerian Sites Using Data Mining  
-**Collaboration:** Eurl ARCHEDITECH × ENSIA (2026–2027) · **Supervision:** Dr Mustapha Hatti & Dr Sonia Griche-Hedli  
-**Scope:** Weeks 1–4 (Data Acquisition, Audit & Cleaning, Exploratory Analysis, Feature Engineering & Chronological Split)
+﻿# Milestone 1 - Data Inventory, Cleaning, and Exploration
 
----
+**Project:** Solar irradiance forecasting and solar-zone mapping in Algeria  
+**Scope:** Weeks 1-4  
+**Data period:** 2015-01-01 to 2024-12-31  
+**Current selected sites:** 15, balanced across North, High Plateaux, and Sahara
 
-## 1. Executive Summary
-This report documents **Dataset v1** built for short-term (next-day) Global Horizontal Irradiance (GHI) forecasting and solar-zone mapping across Algeria. Daily meteorological and solar radiation time series were acquired from the **NASA POWER API** over **10 consecutive years (`2015-01-01` to `2024-12-31`, `3,653` days/site)** for **15 primary Algerian sites** equally distributed across three climatic regions: **North (5)**, **High Plateaux (5)**, and **Sahara (5)**, totaling **`54,795` site-days** and **`328,770` raw variable observations**.
+## 1. Executive summary
 
-Key findings from our audit and preprocessing pipeline:
-* **Original NASA POWER completeness:** `0` missing values (`-999`) and `0` missing calendar dates were found in the original downloads because NASA POWER provides continuous gridded satellite/reanalysis products rather than ground-station logs.
-* **Controlled cleaning validation:** To verify our Week 3 missing-value pipeline end-to-end, a separate removable script (`inject_missing_values.py`) injected **`329` artificial `-999` entries** globally across the dataset (`329 / 328,770 = 0.001001`, i.e., `1/1000`). Time-based linear interpolation (`limit=3, limit_area="inside"`) resolved **100%** of injected gaps (`0` remaining `NaN`s).
-* **Clear-sky & regional patterns:** Mean daily GHI increases strongly from North (`5.010 kWh/m²/day`) and High Plateaux (`5.058 kWh/m²/day`) to the Sahara (`5.930 kWh/m²/day`), while day-to-day variability and cloud attenuation ($K_c$) are substantially higher in northern sites.
-* **Spatial resolution artifact detected:** Béjaïa and Sétif share the exact same NASA POWER radiation grid cell (`3,653/3,653` identical daily GHI values) while differing in finer-grid meteorological variables (`T2M`, `RH2M`, `WS2M`).
-* **Leak-free chronological split:** For each site (`3,646` supervised samples after lag window construction), data are split strictly in time into **Train (`2,185` days: 2015–2020)**, **Validation (`730` days: 2021–2022)**, and **Frozen Test (`731` days: 2023–2024)**.
+This report describes the current data state used to prepare next-day Global Horizontal Irradiance (GHI) forecasts. The working dataset contains 15 sites and 3,653 daily observations per site (54,795 site-days). Seven raw variables are stored for each site, giving 383,565 numeric raw values. The active raw files contain 384 `-999` missing-value codes from the controlled injection exercise (0.1001% of the numeric values). After applying the cleaning rules, the 15 cleaned site files contain 0 missing values.
 
----
+The final list keeps five sites in each region. The initial High Plateaux candidate Sétif was replaced by M'Sila after the grid-duplicate check found that Béjaïa and Sétif shared the same radiation profile. This keeps the regional balance while avoiding counting that duplicated radiation profile twice.
 
-## 2. Data Acquisition & Inventory (Week 2)
+The mean daily GHI is highest in the Sahara (5.930 kWh/m^2/day) and lowest in the North (5.010). The chronological supervised split contains 32,775 training rows, 10,950 validation rows, and 10,965 frozen test rows.
 
-### 2.1 Source, API Configuration & Citation
-* **Primary Source:** NASA POWER (Prediction Of Worldwide Energy Resources) REST API — `https://power.larc.nasa.gov/api/temporal`
-  * `/daily/point` for 10-year daily time series (`20150101`–`20241231`)
-  * `/climatology/point` for long-term monthly GHI averages (`JAN`–`DEC`)
-* **Community:** `RE` (Renewable Energy), which provides solar radiation in $\text{kWh/m}^2/\text{day}$.
-* **Citation & Terms:** *Data obtained from the NASA Langley Research Center (LaRC) POWER Project funded through the NASA Earth Science/Applied Science Program.* Open-access public data; PVGIS is reserved solely for optional external comparison so that modeling uses one consistent source.
+## 2. Data source and inventory
 
-### 2.2 Selected Variables
-| Variable Code | Full Name | Unit | Physical Role & Usage |
-| :--- | :--- | :--- | :--- |
-| **`ALLSKY_SFC_SW_DWN`** | All-Sky Surface Shortwave Downward Irradiance (GHI) | $\text{kWh/m}^2/\text{day}$ | **Target variable** (`t+1` GHI) & historical lag features (`lag1`–`lag7`, 7-day rolling mean/std). |
-| **`CLRSKY_SFC_SW_DWN`** | Clear-Sky Surface Shortwave Downward Irradiance | $\text{kWh/m}^2/\text{day}$ | Reference cloud-free irradiance; used to compute Clear-Sky Index $K_c$ and Clear-Sky Persistence baseline. |
-| **`ALLSKY_KT`** | All-Sky Insolation Clearness Index ($K_t$) | Dimensionless ($0$–$1$) | Ratio of ground GHI to top-of-atmosphere radiation; measures sky clarity (`kt_today`). |
-| **`T2M`** | Temperature at 2 Meters | $^\circ\text{C}$ | Daily mean near-surface air temperature (`t2m_today`). |
-| **`RH2M`** | Relative Humidity at 2 Meters | $\%$ | Daily mean relative humidity (`rh2m_today`), capturing coastal moisture and cloud propensity. |
-| **`WS2M`** | Wind Speed at 2 Meters | $\text{m/s}$ | Daily mean wind speed (`ws2m_today`), capturing synoptic weather transitions and dust transport. |
+The notebook requests daily point data from the NASA POWER temporal API for 2015-2024, plus monthly climatology for site comparison. The API provides daily solar and meteorological time series; the selected solar and meteorological products are served at their source grid resolutions. NASA documents the primary radiation grid at 1 degree by 1 degree and meteorology at 0.5 degree by 0.625 degree. This grid structure explains why nearby city coordinates can receive identical radiation series. See [NASA POWER Daily API documentation](https://power.larc.nasa.gov/docs/services/api/temporal/daily/) and [NASA POWER data-source methodology](https://power.larc.nasa.gov/docs/methodology/).
 
-### 2.3 Selected Primary Sites (15) & Backup List (6)
-The primary sites span latitudes `22.79°N` (Tamanrasset) to `36.90°N` (Annaba) and longitudes `-2.22°E` (Béchar) to `7.77°E` (Annaba):
+### 2.1 Variables
 
-| Region | Site | Wilaya | Latitude (°N) | Longitude (°E) |
-| :--- | :--- | :--- | :---: | :---: |
-| **North** | Alger | Alger | 36.75 | 3.06 |
-| **North** | Oran | Oran | 35.70 | -0.63 |
-| **North** | Annaba | Annaba | 36.90 | 7.77 |
-| **North** | Béjaïa | Béjaïa | 36.75 | 5.08 |
-| **North** | Tlemcen | Tlemcen | 34.88 | -1.32 |
-| **High Plateaux** | Sétif | Sétif | 36.19 | 5.41 |
-| **High Plateaux** | Constantine | Constantine | 36.37 | 6.61 |
-| **High Plateaux** | Batna | Batna | 35.56 | 6.17 |
-| **High Plateaux** | Djelfa | Djelfa | 34.67 | 3.26 |
-| **High Plateaux** | Tiaret | Tiaret | 35.37 | 1.32 |
-| **Sahara** | Biskra | Biskra | 34.85 | 5.73 |
-| **Sahara** | Ghardaïa | Ghardaïa | 32.49 | 3.67 |
-| **Sahara** | Béchar | Béchar | 31.62 | -2.22 |
-| **Sahara** | Adrar | Adrar | 27.87 | -0.29 |
-| **Sahara** | Tamanrasset | Tamanrasset | 22.79 | 5.52 |
+| Code | Description | Unit | Use |
+| --- | --- | --- | --- |
+| ALLSKY_SFC_SW_DWN | All-sky surface shortwave downward irradiance (GHI) | kWh/m^2/day | Forecast target and historical features |
+| CLRSKY_SFC_SW_DWN | Clear-sky surface shortwave downward irradiance | kWh/m^2/day | Clear-sky reference and baseline |
+| ALLSKY_KT | All-sky clearness index | dimensionless | Sky-condition feature |
+| T2M | Air temperature at 2 m | C | Weather feature |
+| RH2M | Relative humidity at 2 m | % | Weather feature |
+| WS2M | Wind speed at 2 m | m/s | Weather feature |
+| PRECTOTCORR | Corrected precipitation | mm/day | Audited and cleaned weather variable |
 
-*Documented backup sites (`rapport/backup_sites.csv`):* Skikda, Mostaganem (North); M'Sila, El Bayadh (High Plateaux); Ouargla, In Salah (Sahara).
+`PRECTOTCORR` was added to the working dataset after older cached files were found without it. Each of the 15 active complete raw files now includes that column. The notebook keeps the earlier source files in `data/raw_original` and uses one complete working CSV per site in `data/raw`.
 
----
+### 2.2 Final site list and duplicate resolution
 
-## 3. Data Storage, Missing-Value Audit & Cleaning Pipeline (Week 3)
+| Region | Site | Wilaya | Latitude (N) | Longitude (E) |
+| --- | --- | --- | --- | --- |
+| North | Alger | Alger | 36.75 | 3.06 |
+| North | Oran | Oran | 35.70 | -0.63 |
+| North | Annaba | Annaba | 36.90 | 7.77 |
+| North | Béjaïa | Béjaïa | 36.75 | 5.08 |
+| North | Tlemcen | Tlemcen | 34.88 | -1.32 |
+| High Plateaux | Constantine | Constantine | 36.37 | 6.61 |
+| High Plateaux | Batna | Batna | 35.56 | 6.17 |
+| High Plateaux | Djelfa | Djelfa | 34.67 | 3.26 |
+| High Plateaux | Tiaret | Tiaret | 35.37 | 1.32 |
+| Sahara | Biskra | Biskra | 34.85 | 5.73 |
+| Sahara | Ghardaïa | Ghardaïa | 32.49 | 3.67 |
+| Sahara | Béchar | Béchar | 31.62 | -2.22 |
+| Sahara | Adrar | Adrar | 27.87 | -0.29 |
+| Sahara | Tamanrasset | Tamanrasset | 22.79 | 5.52 |
+| High Plateaux | M'Sila | M'Sila | 35.70 | 4.54 |
 
-### 3.1 Immutable Raw Storage vs. Cleaned Outputs
-To guarantee reproducibility and prevent destructive edits:
-1. **`project_outputs/data/raw_original/`:** Untouched NASA POWER CSV downloads (`{slug}_raw.csv`).
-2. **`project_outputs/data/raw/`:** Working raw files containing the temporary artificial `-999` values for pipeline verification.
-3. **`project_outputs/data/clean/`:** Cleaned daily CSVs (`{slug}_clean.csv`, including derived `Kc`) plus `climatologie_villes.csv`.
+The duplicate check compared the 12 monthly climatology values. Béjaïa and Sétif were the duplicate pair in the original candidate list. Sétif was removed and replaced by M'Sila, a High Plateaux backup site. The final list and per-site analysis tables therefore use M'Sila; Sétif is not included in the final 15-site dataset. The six documented backups are Skikda, Mostaganem, M'Sila, El Bayadh, Ouargla, and In Salah.
 
-### 3.2 Missing-Value Findings & Temporary `1/1000` Validation
-* **Real NASA POWER audit:** Across all `15 × 3,653 × 6 = 328,770` cells in `raw_original/`, **0 missing values (`-999`)** and **0 skipped calendar dates** occurred. Because NASA POWER blends satellite radiation products and atmospheric reanalysis onto a continuous global grid, completed historical years (`2015–2024`) contain no sensor outages.
-* **Artificial missing-value test (`inject_missing_values.py`):** To exercise and verify the cleaning pipeline under realistic missingness, `329` cells (`329 / 328,770 = 0.001001`) were replaced with `-999` globally across the pooled dataset (`seed = 42`, interior dates only) rather than per wilaya.
+## 3. Missing-value audit and cleaning (Week 3)
 
-| Site | Region | Days | Injected `-999` Total | GHI | CLRSKY | KT | T2M | RH2M | WS2M | Max Gap (days) | Remaining `NaN` After Clean |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| Alger | North | 3653 | 27 | 6 | 5 | 3 | 7 | 3 | 3 | 1 | 0 |
-| Oran | North | 3653 | 26 | 5 | 4 | 1 | 9 | 3 | 4 | 1 | 0 |
-| Annaba | North | 3653 | 24 | 5 | 5 | 4 | 3 | 4 | 3 | 1 | 0 |
-| Béjaïa | North | 3653 | 15 | 3 | 0 | 1 | 4 | 5 | 2 | 1 | 0 |
-| Tlemcen | North | 3653 | 17 | 1 | 1 | 5 | 2 | 3 | 5 | 1 | 0 |
-| Sétif | High Plateaux | 3653 | 30 | 3 | 3 | 7 | 4 | 8 | 5 | 1 | 0 |
-| Constantine | High Plateaux | 3653 | 22 | 8 | 2 | 3 | 1 | 3 | 5 | 1 | 0 |
-| Batna | High Plateaux | 3653 | 15 | 3 | 3 | 3 | 2 | 2 | 2 | 1 | 0 |
-| Djelfa | High Plateaux | 3653 | 23 | 6 | 3 | 1 | 4 | 5 | 4 | 2 | 0 |
-| Tiaret | High Plateaux | 3653 | 13 | 3 | 4 | 0 | 3 | 2 | 1 | 1 | 0 |
-| Biskra | Sahara | 3653 | 33 | 11 | 3 | 8 | 3 | 5 | 3 | 1 | 0 |
-| Ghardaïa | Sahara | 3653 | 22 | 4 | 4 | 4 | 3 | 4 | 3 | 1 | 0 |
-| Béchar | Sahara | 3653 | 26 | 4 | 5 | 6 | 5 | 6 | 0 | 1 | 0 |
-| Adrar | Sahara | 3653 | 15 | 1 | 2 | 3 | 1 | 2 | 6 | 1 | 0 |
-| Tamanrasset | Sahara | 3653 | 21 | 4 | 2 | 4 | 7 | 1 | 3 | 1 | 0 |
-| **Total** | **All 15 Sites** | **54,795** | **329** | **67** | **46** | **53** | **58** | **56** | **49** | **2** | **0** |
+### 3.1 Controlled missingness exercise
 
-### 3.3 Cleaning & Preprocessing Rules
-1. **Sentinel conversion & date alignment:** All `-999` / `-999.0` values are converted to `NaN`, and every site is reindexed to the complete `3,653`-day calendar (`2015-01-01` to `2024-12-31`, including leap years 2016, 2020, and 2024) so lag shifts remain strictly aligned to calendar days.
-2. **Short-gap interpolation (`method="time", limit=3, limit_area="inside"`):**
-   * Draws a linear time-weighted segment between valid neighboring days. For an isolated 1-day gap at day $t$, this equals the arithmetic mean $\frac{1}{2}(y_{t-1} + y_{t+1})$.
-   * Capped at `limit=3` consecutive days so extended outages would not be fabricated (here `max_gap <= 2` across all sites, yielding `0` unresolved `NaN`s).
-   * `limit_area="inside"` forbids boundary extrapolation.
-3. **Physical domain clipping:** Enforces `ALLSKY_SFC_SW_DWN >= 0`, `CLRSKY_SFC_SW_DWN >= 0`, `ALLSKY_KT` $\in [0, 1]$, `RH2M` $\in [0, 100]$, and `WS2M >= 0`.
-4. **Clear-sky index ($K_c$) derivation:** Computed as `ALLSKY_SFC_SW_DWN / CLRSKY_SFC_SW_DWN` only when `CLRSKY_SFC_SW_DWN > 0.1` (otherwise `NaN`) and clipped to `[0.0, 1.2]` to prevent numerical division spikes.
+The script `inject_missing_values.py` uses seed 42 and selects a pooled, global sample of valid numeric cells from the 15 complete raw files. The current run placed 384 sentinels across 383,565 eligible numeric values, a rate of 0.1001% (approximately 1 in 1,000). The exercise is synthetic: it tests the pipeline and does not mean NASA reported these observations as missing. The script saves pristine complete-file baselines under `data/raw_original`; `python inject_missing_values.py --restore` restores them.
 
----
+| Site | Region | Injected -999 values | Longest GHI gap (days) |
+| --- | --- | --- | --- |
+| Alger | North | 30 | 1 |
+| Oran | North | 34 | 1 |
+| Annaba | North | 27 | 1 |
+| Béjaïa | North | 19 | 1 |
+| Tlemcen | North | 25 | 1 |
+| Constantine | High Plateaux | 26 | 1 |
+| Batna | High Plateaux | 20 | 1 |
+| Djelfa | High Plateaux | 25 | 1 |
+| Tiaret | High Plateaux | 18 | 1 |
+| Biskra | Sahara | 36 | 1 |
+| Ghardaïa | Sahara | 25 | 1 |
+| Béchar | Sahara | 31 | 1 |
+| Adrar | Sahara | 18 | 1 |
+| Tamanrasset | Sahara | 24 | 1 |
+| M'Sila | High Plateaux | 26 | 1 |
 
-## 4. Exploratory Data Analysis (Week 4)
+### 3.2 Cleaning policy
 
-### 4.1 Per-Site and Regional Statistics (2015–2024)
-| Site | Region | Lat (°N) | Mean GHI | Std GHI | Min–Max GHI | Mean Clear-Sky | Mean $K_c$ | Mean $K_t$ | Mean Temp (°C) | Mean RH (%) | Mean Wind (m/s) |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| Annaba | North | 36.90 | 4.824 | 2.154 | 0.36–8.77 | 5.753 | 0.818 | 0.574 | 19.73 | 70.9 | 3.37 |
-| Béjaïa | North | 36.75 | 4.834 | 2.133 | 0.43–8.81 | 5.790 | 0.816 | 0.576 | 19.96 | 72.1 | 3.64 |
-| Alger | North | 36.75 | 4.923 | 2.150 | 0.45–8.88 | 5.768 | 0.834 | 0.587 | 19.67 | 73.8 | 4.03 |
-| Oran | North | 35.70 | 5.091 | 1.993 | 0.64–8.88 | 5.817 | 0.863 | 0.606 | 19.42 | 62.8 | 2.95 |
-| Tlemcen | North | 34.88 | 5.376 | 2.002 | 0.56–9.06 | 6.095 | 0.872 | 0.635 | 18.37 | 57.9 | 2.93 |
-| Sétif | High Plateaux | 36.19 | 4.834 | 2.133 | 0.43–8.81 | 5.790 | 0.816 | 0.576 | 15.12 | 62.9 | 2.64 |
-| Constantine | High Plateaux | 36.37 | 4.860 | 2.140 | 0.41–8.83 | 5.773 | 0.823 | 0.579 | 17.43 | 64.6 | 2.36 |
-| Batna | High Plateaux | 35.56 | 5.058 | 1.988 | 0.88–8.97 | 5.922 | 0.842 | 0.602 | 14.44 | 58.8 | 2.13 |
-| Tiaret | High Plateaux | 35.37 | 5.090 | 2.099 | 0.58–8.96 | 5.927 | 0.842 | 0.603 | 17.51 | 56.6 | 2.74 |
-| Djelfa | High Plateaux | 34.67 | 5.446 | 1.945 | 0.85–9.02 | 6.095 | 0.885 | 0.644 | 16.47 | 50.4 | 3.29 |
-| Biskra | Sahara | 34.85 | 5.517 | 1.909 | 0.72–8.87 | 5.955 | 0.919 | 0.653 | 20.77 | 44.1 | 2.66 |
-| Ghardaïa | Sahara | 32.49 | 5.803 | 1.770 | 1.27–9.00 | 6.158 | 0.938 | 0.676 | 21.30 | 37.1 | 3.06 |
-| Béchar | Sahara | 31.62 | 5.871 | 1.698 | 0.99–8.95 | 6.265 | 0.934 | 0.679 | 21.98 | 33.1 | 2.90 |
-| Adrar | Sahara | 27.87 | 6.068 | 1.539 | 1.35–8.73 | 6.330 | 0.956 | 0.676 | 26.04 | 23.4 | 3.31 |
-| Tamanrasset | Sahara | 22.79 | 6.390 | 1.249 | 1.20–8.74 | 6.810 | 0.937 | 0.690 | 20.10 | 24.6 | 3.09 |
+1. Replace `-999` and `-999.0` with `NaN` in memory; align each series to the continuous daily calendar.
+2. Interpolate short internal gaps of one to three days using time interpolation. Do not extrapolate at the start or end of the series. Longer gaps remain missing and are excluded when supervised features are built.
+3. Apply physical bounds: GHI and clear-sky GHI are nonnegative; `ALLSKY_KT` is limited to [0, 1]; `RH2M` to [0, 100]; wind and precipitation are nonnegative.
+4. Derive the clear-sky index `Kc = GHI / clear-sky GHI` only when clear-sky GHI exceeds 0.1, then clip it to [0, 1.2].
+5. Write cleaned site files to `data/clean`; do not edit the preserved source files in `data/raw_original`.
 
-**Regional Averages:**
-* **North:** Mean GHI = `5.010` ($\sigma = 2.086$), $K_c = 0.841$, $K_t = 0.596$, $T_{2m} = 19.43^\circ\text{C}$, $\text{RH}_{2m} = 67.5\%$
-* **High Plateaux:** Mean GHI = `5.058` ($\sigma = 2.061$), $K_c = 0.842$, $K_t = 0.601$, $T_{2m} = 16.19^\circ\text{C}$, $\text{RH}_{2m} = 58.6\%$
-* **Sahara:** Mean GHI = `5.930` ($\sigma = 1.633$), $K_c = 0.937$, $K_t = 0.675$, $T_{2m} = 22.04^\circ\text{C}$, $\text{RH}_{2m} = 32.5\%$
+The current cleaning outputs have 0 remaining null cells across the 15 site files. The audit shows no GHI missing run longer than 1 day(s), so the configured short-gap interpolation resolved all injected gaps in this run.
 
-### 4.2 Visual Patterns
-![Latitude gradient and seasonal GHI profiles](file:///c:/Users/MASSIVE/Desktop/3RD%20YEAR£/DataMining/Project%20Imp/rapport/figures/report_fig1_latitude_and_seasons.png)
+## 4. Exploratory data analysis (Week 4)
 
-![Missing value distribution and clear-sky index by region](file:///c:/Users/MASSIVE/Desktop/3RD%20YEAR£/DataMining/Project%20Imp/rapport/figures/report_fig2_missing_and_kc.png)
+### 4.1 Per-site solar statistics
 
-* **Latitude & Solar Resource Gradient:** Moving southward from Annaba (`36.90°N`, `4.824 kWh/m²/day`) to Tamanrasset (`22.79°N`, `6.390 kWh/m²/day`) raises mean daily GHI by ~`32%`.
-* **Seasonality & Cloud Regime:** Summer peaks exceed `7.5 kWh/m²/day` across all regions, whereas winter values diverge sharply (`~2.5 kWh/m²/day` in the North/High Plateaux vs. `~3.7–4.1 kWh/m²/day` in the Sahara). Furthermore, $K_c$ boxplots confirm that Sahara skies remain predominantly clear (median $K_c \approx 0.98$, tight interquartile range), while the North and High Plateaux show a long downward tail ($K_c$ dropping toward `0.41`) driven by winter/spring frontal cloud cover.
+All figures below are computed from the current cleaned site files. Means and standard deviations are daily values over 2015-2024.
 
----
+| Site | Region | Mean GHI | Std GHI | Min-Max GHI | Mean Kc | Mean Kt |
+| --- | --- | --- | --- | --- | --- | --- |
+| Alger | North | 4.923 | 2.149 | 0.45-8.88 | 0.835 | 0.587 |
+| Oran | North | 5.091 | 1.993 | 0.64-8.88 | 0.863 | 0.606 |
+| Annaba | North | 4.825 | 2.154 | 0.36-8.77 | 0.819 | 0.574 |
+| Béjaïa | North | 4.836 | 2.132 | 0.43-8.81 | 0.816 | 0.576 |
+| Tlemcen | North | 5.377 | 2.003 | 0.56-9.06 | 0.872 | 0.634 |
+| Constantine | High Plateaux | 4.860 | 2.141 | 0.41-8.83 | 0.823 | 0.579 |
+| Batna | High Plateaux | 5.058 | 1.988 | 0.88-8.97 | 0.842 | 0.602 |
+| Djelfa | High Plateaux | 5.445 | 1.944 | 0.85-9.02 | 0.885 | 0.644 |
+| Tiaret | High Plateaux | 5.089 | 2.099 | 0.58-8.96 | 0.842 | 0.603 |
+| Biskra | Sahara | 5.516 | 1.908 | 0.72-8.87 | 0.919 | 0.653 |
+| Ghardaïa | Sahara | 5.803 | 1.770 | 1.27-9.00 | 0.938 | 0.676 |
+| Béchar | Sahara | 5.872 | 1.698 | 0.99-8.95 | 0.934 | 0.679 |
+| Adrar | Sahara | 6.068 | 1.539 | 1.35-8.73 | 0.956 | 0.677 |
+| Tamanrasset | Sahara | 6.390 | 1.249 | 1.20-8.74 | 0.937 | 0.690 |
+| M'Sila | High Plateaux | 5.288 | 2.046 | 0.70-8.89 | 0.879 | 0.628 |
 
-## 5. Feature Engineering & Chronological Split (Week 4)
+### 4.2 Regional profile
 
-### 5.1 Leak-Free Supervised Formulation
-At each forecast issue day $t$, the target is **tomorrow's GHI** (`y_true` $= \text{GHI}_{t+1}$). All `17` ML predictors use only information available on or before day $t$, plus the deterministic calendar position of day $t+1$:
-* **Seasonality (2):** `target_doy_sin`, `target_doy_cos` (sine/cosine of `target_date.dayofyear`)
-* **GHI Lags (7):** `ghi_lag1` ($= \text{GHI}_t$, today) through `ghi_lag7` ($= \text{GHI}_{t-6}$)
-* **7-Day Rolling Stats (2):** `ghi_roll7_mean`, `ghi_roll7_std` over $[t-6, t]$
-* **Today's Sky & Weather (6):** `kc_today`, `kt_today`, `clrsky_today`, `t2m_today`, `rh2m_today`, `ws2m_today`
+| Region | Mean daily GHI | Mean site SD | Mean Kc | Mean Kt | Mean T2M (C) | Mean RH2M (%) |
+| --- | --- | --- | --- | --- | --- | --- |
+| High Plateaux | 5.148 | 2.044 | 0.854 | 0.611 | 16.93 | 56.6 |
+| North | 5.010 | 2.086 | 0.841 | 0.596 | 19.43 | 67.5 |
+| Sahara | 5.930 | 1.633 | 0.937 | 0.675 | 22.04 | 32.5 |
 
-*(Note: `clrsky_tomorrow_baseline_only` is retained strictly for the Week 5 Clear-Sky Persistence baseline and excluded from `FEATURE_COLS`.)*
+The Sahara has the highest average daily GHI and highest mean clearness index. Its average day-to-day GHI standard deviation is lower than in the North. The North has the highest average relative humidity. These are descriptive differences across the selected sites, not proof that region alone causes the observed differences.
 
-### 5.2 Chronological Split (Test Set Frozen)
-Because the initial 6 days (`2015-01-01`–`2015-01-06`) establish the 7-day rolling window and the final day (`2024-12-31`) lacks a `t+1` target, each site yields **`3,646` supervised examples** partitioned strictly in time:
+![Daily GHI exploration by region](../report/figures/week4_eda_regions.png)
 
-| Split | Target Date Window | Samples per Site | Total Across 15 Sites | Status |
-| :--- | :--- | :---: | :---: | :--- |
-| **Train** | `2015-01-08` → `2020-12-31` | 2,185 | 32,775 | Used to fit models & climatology |
-| **Validation** | `2021-01-01` → `2022-12-31` | 730 | 10,950 | Used for Weeks 5–8 baselines & tuning |
-| **Test (Frozen)** | `2023-01-01` → `2024-12-31` | 731 | 10,965 | **Locked until Week 9** |
+The notebook's monthly GHI boxplot uses one-unit y-axis intervals in kWh/m^2/day. The main radiation unit is daily energy per area; it is not kWh/m^2/hour.
 
-Automated assertions verify `train.max() < val.min()` and `val.max() < test_frozen.min()`, guaranteeing zero temporal leakage.
+### 4.3 Weather-variable averages
 
----
+| Site | T2M (C) | RH2M (%) | WS2M (m/s) | PRECTOTCORR (mm/day) |
+| --- | --- | --- | --- | --- |
+| Alger | 19.67 | 73.8 | 4.04 | 1.389 |
+| Oran | 19.42 | 62.8 | 2.95 | 1.098 |
+| Annaba | 19.73 | 70.9 | 3.37 | 1.870 |
+| Béjaïa | 19.96 | 72.1 | 3.64 | 1.525 |
+| Tlemcen | 18.37 | 57.9 | 2.93 | 1.082 |
+| Constantine | 17.43 | 64.6 | 2.36 | 1.657 |
+| Batna | 14.44 | 58.8 | 2.13 | 1.016 |
+| Djelfa | 16.47 | 50.4 | 3.29 | 0.590 |
+| Tiaret | 17.51 | 56.6 | 2.74 | 1.421 |
+| Biskra | 20.77 | 44.1 | 2.66 | 0.477 |
+| Ghardaïa | 21.30 | 37.1 | 3.06 | 0.169 |
+| Béchar | 21.98 | 33.1 | 2.90 | 0.225 |
+| Adrar | 26.04 | 23.4 | 3.31 | 0.069 |
+| Tamanrasset | 20.10 | 24.6 | 3.08 | 0.588 |
+| M'Sila | 18.78 | 52.5 | 2.71 | 0.813 |
 
-## 6. Known Limitations & Next Steps
-1. **Satellite/Reanalysis Resolution & Grid Overlap:** NASA POWER provides gridded model/satellite estimates rather than local ground pyranometer measurements; micro-scale fog, terrain shading, and localized dust storms may be smoothed. Notably, **Béjaïa and Sétif fall within the same $1^\circ \times 1^\circ$ CERES radiation grid cell** (`3,653/3,653` identical `ALLSKY_SFC_SW_DWN` rows, while `T2M` differs on `3,650/3,653` days via finer MERRA-2 resolution). Before Week 9 clustering, consider either documenting this explicitly or replacing one of the two with a backup site (e.g., **M'Sila** or **El Bayadh**).
-2. **Temporary Missing-Value Injection Cleanup:** Before final Week 11–12 delivery, restore the untouched original downloads (`python inject_missing_values.py --restore`) and remove `inject_missing_values.py` and the temporary notebook cell, or clearly document the `1/1000` validation test if kept as a pipeline stress test.
-3. **Next (Weeks 5–6 Analysis):** Compare Validation (`2021–2022`) MAE, RMSE, and Skill Score across Persistence, Clear-Sky Persistence, Climatology, Random Forest, and Gradient Boosting.
+## 5. Forecasting preparation (Week 4)
+
+The target is next-day GHI. At issue date J, the feature set contains 17 predictors:
+
+- Two calendar terms: sine and cosine of the target date's day of year.
+- Seven GHI values: GHI on day J plus values from the six preceding days.
+- Two rolling statistics: seven-day mean and standard deviation ending on J.
+- Six day-J variables: clear-sky index, clearness index, clear-sky GHI, temperature, relative humidity, and wind speed.
+
+Only `cible = GHI.shift(-1)` is the forecast target. Tomorrow's clear-sky GHI is retained only for the clear-sky persistence baseline and is not included in the model predictors. Leakage checks assert that each feature row is dated before its target and that GHI today is not copied into the target.
+
+### 5.1 Chronological split
+
+The split is based on target date and keeps all future observations out of model fitting. Each site contributes 2,185 train, 730 validation, and 731 frozen test examples.
+
+| Partition | Target-date period | Total rows | Rows per site |
+| --- | --- | --- | --- |
+| Train | 2015-01-08 to 2020-12-31 | 32775 | 2185 |
+| Validation | 2021-01-01 to 2022-12-31 | 10950 | 730 |
+| Frozen test | 2023-01-01 to 2024-12-31 | 10965 | 731 |
+
+The test window is 2023-2024 and remains reserved for final evaluation. Validation results should not be described as test performance.
+
+## 6. Limitations and handoff
+
+NASA POWER provides gridded products, not measurements at a local ground station. Grid resolution smooths local terrain, shade, fog, dust, and other small-scale effects. The site substitution removes the identified duplicate pair from the final sample, but the grid-based nature of the source still limits local interpretation.
+
+The next project step is to compare simple baselines and forecasting models on the validation period, then tune models without using the frozen test set. The saved validation results and planned continuation are documented in `Week4_Onward_Detailed_Documentation.md`.
+
+## References
+
+- [NASA POWER Daily API](https://power.larc.nasa.gov/docs/services/api/temporal/daily/)
+- [NASA POWER data methodology](https://power.larc.nasa.gov/docs/methodology/)
+- [NASA POWER solar data sources and resolution](https://power.larc.nasa.gov/docs/methodology/data/sources_fluxes/)
+- [NASA POWER meteorological data sources](https://power.larc.nasa.gov/docs/methodology/data/sources_meteorology/)
+

@@ -1,16 +1,16 @@
-ville,wilaya,lat,lon,region
-Alger,Alger,36.75,3.06,North
-Oran,Oran,35.7,-0.63,North
-Annaba,Annaba,36.9,7.77,North
-Béjaïa,Béjaïa,36.75,5.08,North
-Tlemcen,Tlemcen,34.88,-1.32,North
-Sétif,Sétif,36.19,5.41,High Plateaux
-Constantine,Constantine,36.37,6.61,High Plateaux
-Batna,Batna,35.56,6.17,High Plateaux
-Djelfa,Djelfa,34.67,3.26,High Plateaux
-Tiaret,Tiaret,35.37,1.32,High Plateaux
+site,wilaya,lat,lon,region
+Alger,Alger,36.75,3.06,Nord
+Oran,Oran,35.7,-0.63,Nord
+Annaba,Annaba,36.9,7.77,Nord
+Béjaïa,Béjaïa,36.75,5.08,Nord
+Tlemcen,Tlemcen,34.88,-1.32,Nord
+Constantine,Constantine,36.37,6.61,Hauts Plateaux
+Batna,Batna,35.56,6.17,Hauts Plateaux
+Djelfa,Djelfa,34.67,3.26,Hauts Plateaux
+Tiaret,Tiaret,35.37,1.32,Hauts Plateaux
 Biskra,Biskra,34.85,5.73,Sahara
 Ghardaïa,Ghardaïa,32.49,3.67,Sahara
 Béchar,Béchar,31.62,-2.22,Sahara
 Adrar,Adrar,27.87,-0.29,Sahara
 Tamanrasset,Tamanrasset,22.79,5.52,Sahara
+M'Sila,M'Sila,35.7,4.54,Hauts Plateaux
